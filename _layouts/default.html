@@ -1,5 +1,8 @@
 <!doctype html>
-<html lang="{{ site.lang | default: 'en' }}">
+{% assign path_prefix = page.path | slice: 0, 3 %}
+{% assign marketing_home = 'https://entovist.com' %}
+{% if path_prefix == 'de/' %}{% assign marketing_home = 'https://entovist.de' %}{% endif %}
+<html lang="{% if path_prefix == 'de/' %}de{% else %}en{% endif %}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,11 +15,11 @@
   <body>
     <header class="site-header">
       <div class="site-header__inner">
-        <a class="site-brand" href="https://entovist.com" aria-label="Visit the Entovist homepage">
+        <a class="site-brand" href="{{ marketing_home }}" aria-label="{% if path_prefix == 'de/' %}Entovist-Startseite besuchen{% else %}Visit the Entovist homepage{% endif %}">
           <img src="{{ '/assets/images/entovist-logo.png' | relative_url }}" alt="Entovist">
         </a>
-        <a class="site-home-link" href="https://entovist.com">
-          Visit entovist.com
+        <a class="site-home-link" href="{{ marketing_home }}">
+          {% if path_prefix == 'de/' %}entovist.de besuchen{% else %}Visit entovist.com{% endif %}
           <span aria-hidden="true">↗</span>
         </a>
       </div>
@@ -29,7 +32,7 @@
     <footer class="site-footer">
       <div class="site-footer__inner">
         <span>© {{ site.time | date: '%Y' }} Mahdi Ghorban Pour - Digitexia</span>
-        <a href="https://entovist.com">Entovist homepage</a>
+        <a href="{{ marketing_home }}">{% if path_prefix == 'de/' %}Entovist-Startseite{% else %}Entovist homepage{% endif %}</a>
       </div>
     </footer>
   </body>

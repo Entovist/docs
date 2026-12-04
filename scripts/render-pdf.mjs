@@ -19,7 +19,7 @@ function parseArguments(argv) {
     values[name.slice(2)] = value;
   }
 
-  for (const name of ['html', 'output', 'browser', 'title', 'version']) {
+  for (const name of ['html', 'output', 'browser', 'title', 'version', 'language']) {
     if (!values[name]) {
       throw new Error(`Missing required argument --${name}.`);
     }
@@ -94,10 +94,12 @@ try {
   await page.goto(pathToFileURL(options.html).href, { waitUntil: 'networkidle0' });
 
   const label = `${escapeHtml(options.title)} · Version ${escapeHtml(options.version)}`;
+  const pageLabel = options.language === 'de' ? 'Seite' : 'Page';
+  const ofLabel = options.language === 'de' ? 'von' : 'of';
   const footerTemplate = `
     <div style="box-sizing:border-box;width:100%;margin:0 17mm;padding-top:4px;border-top:1px solid #cbd5e1;color:#64748b;font-family:Arial,sans-serif;font-size:8px;display:flex;justify-content:space-between;align-items:center;">
       <span>${label}</span>
-      <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
+      <span>${pageLabel} <span class="pageNumber"></span> ${ofLabel} <span class="totalPages"></span></span>
     </div>`;
 
   await page.pdf({

@@ -126,6 +126,7 @@ function Convert-MarkdownToPdf {
         [Parameter(Mandatory)][string]$NodePath,
         [Parameter(Mandatory)][string]$RendererPath,
         [Parameter(Mandatory)][string]$Version,
+        [Parameter(Mandatory)][string]$Language,
         [Parameter(Mandatory)][string]$Css
     )
 
@@ -150,7 +151,7 @@ function Convert-MarkdownToPdf {
         $encodedTitle = [System.Net.WebUtility]::HtmlEncode($Title)
         $html = @"
 <!doctype html>
-<html lang="en">
+<html lang="$Language">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -173,7 +174,8 @@ $body
             --output $pdfPath `
             --browser $BrowserPath `
             --title $Title `
-            --version $Version
+            --version $Version `
+            --language $Language
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $pdfPath -PathType Leaf)) {
             throw "PDF generation failed with exit code $LASTEXITCODE."
         }
@@ -224,10 +226,15 @@ if (-not (Test-Path -LiteralPath $markedPath -PathType Leaf)) {
 $browserPath = Resolve-EdgePath
 $css = [System.IO.File]::ReadAllText($stylePath)
 
-foreach ($item in $documents) {
-    $documentDirectory = Join-Path $repositoryRoot $item.Name
-    $canonicalMarkdown = Join-Path $documentDirectory ($item.BaseName + '.md')
-    $canonicalPdf = Join-Path $documentDirectory ($item.BaseName + '.pdf')
+function Build-Document {
+    param(
+        [Parameter(Mandatory)]$Item,
+        [Parameter(Mandatory)][string]$DocumentDirectory,
+        [Parameter(Mandatory)][string]$Language
+    )
+
+    $canonicalMarkdown = Join-Path $DocumentDirectory ($Item.BaseName + '.md')
+    $canonicalPdf = Join-Path $DocumentDirectory ($Item.BaseName + '.pdf')
 
     if (-not (Test-Path -LiteralPath $canonicalMarkdown -PathType Leaf)) {
         throw "Missing canonical document: $canonicalMarkdown"
@@ -247,9 +254,9 @@ foreach ($item in $documents) {
         throw "Invalid semantic version '$version' in $canonicalMarkdown"
     }
 
-    $archiveDirectory = Join-Path $documentDirectory 'archive'
-    $archiveMarkdown = Join-Path $archiveDirectory ($item.BaseName + "-v$version.md")
-    $archivePdf = Join-Path $archiveDirectory ($item.BaseName + "-v$version.pdf")
+    $archiveDirectory = Join-Path $DocumentDirectory 'archive'
+    $archiveMarkdown = Join-Path $archiveDirectory ($Item.BaseName + "-v$version.md")
+    $archivePdf = Join-Path $archiveDirectory ($Item.BaseName + "-v$version.pdf")
     New-Item -ItemType Directory -Path $archiveDirectory -Force | Out-Null
 
     if (Test-Path -LiteralPath $archiveMarkdown -PathType Leaf) {
@@ -267,7 +274,7 @@ foreach ($item in $documents) {
     if (Test-Path -LiteralPath $archivePdf -PathType Leaf) {
         Copy-Item -LiteralPath $archivePdf -Destination $canonicalPdf -Force
         Write-Host "Restored canonical PDF from immutable archive: $canonicalPdf"
-        continue
+        return
     }
 
     $temporaryPdf = Join-Path ([System.IO.Path]::GetTempPath()) ("entovist-release-" + [guid]::NewGuid().ToString('N') + '.pdf')
@@ -281,6 +288,7 @@ foreach ($item in $documents) {
             -NodePath $nodeCommand.Source `
             -RendererPath $rendererPath `
             -Version $version `
+            -Language $Language `
             -Css $css
 
         Copy-Item -LiteralPath $temporaryPdf -Destination $archivePdf
@@ -293,4 +301,40 @@ foreach ($item in $documents) {
             Remove-Item -LiteralPath $temporaryPdf -Force
         }
     }
+}
+
+function Sync-EnglishMirror {
+    param([Parameter(Mandatory)]$Item)
+
+    $sourceDirectory = Join-Path $repositoryRoot $Item.Name
+    $targetDirectory = Join-Path (Join-Path $repositoryRoot 'en') $Item.Name
+    $targetArchive = Join-Path $targetDirectory 'archive'
+    New-Item -ItemType Directory -Path $targetArchive -Force | Out-Null
+
+    foreach ($extension in @('.md', '.pdf')) {
+        $name = $Item.BaseName + $extension
+        Copy-Item -LiteralPath (Join-Path $sourceDirectory $name) -Destination (Join-Path $targetDirectory $name) -Force
+    }
+
+    foreach ($source in Get-ChildItem -LiteralPath (Join-Path $sourceDirectory 'archive') -File) {
+        $target = Join-Path $targetArchive $source.Name
+        if (Test-Path -LiteralPath $target -PathType Leaf) {
+            if ((Get-FileHash -LiteralPath $source.FullName -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash) {
+                throw "The English archive mirror differs from the original release: $target"
+            }
+        }
+        else {
+            Copy-Item -LiteralPath $source.FullName -Destination $target
+            Write-Host "Created English archive mirror: $target"
+        }
+    }
+}
+
+foreach ($item in $documents) {
+    $legacyDirectory = Join-Path $repositoryRoot $item.Name
+    Build-Document -Item $item -DocumentDirectory $legacyDirectory -Language 'en'
+    Sync-EnglishMirror -Item $item
+
+    $germanDirectory = Join-Path (Join-Path $repositoryRoot 'de') $item.Name
+    Build-Document -Item $item -DocumentDirectory $germanDirectory -Language 'de'
 }
